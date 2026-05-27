@@ -1,13 +1,26 @@
 const { Mood_Entry, Mood_Types } = require('../models');
 const { Op } = require('sequelize');
 
+const normalizeMoodLabel = (label) => {
+    const text = String(label ?? '').trim();
+    if (!text) return null;
+    const lower = text.toLowerCase();
+    if (lower === 'happy') return 'Excited';
+    if (lower === 'excited') return 'Excited';
+    if (['calm', 'sad', 'angry', 'stressed'].includes(lower)) {
+        return `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+    }
+    return text;
+};
+
 const saveMood = async (req, res) => {
     try {
         const { mood } = req.body;
         const userId = req.user.id;
         const today = new Date();
-        const startOfDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-        const endOfDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 1));
+        const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+        const normalizedMood = normalizeMoodLabel(mood);
 
         // Check if entry already exists for today
         let moodEntry = await Mood_Entry.findOne({
@@ -21,13 +34,13 @@ const saveMood = async (req, res) => {
         });
 
         if (!moodEntry) {
-            moodEntry = await Mood_Entry.create({ userId, date: today });
+            moodEntry = await Mood_Entry.create({ userId, date: startOfDay });
         }
 
         // Update or create mood type
         await Mood_Types.upsert({
             moodEntryId: moodEntry.id,
-            label: mood
+            label: normalizedMood
         });
 
         res.json({ success: true, moodEntry });
@@ -41,8 +54,8 @@ const getMood = async (req, res) => {
     try {
         const userId = req.user.id;
         const today = new Date();
-        const startOfDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-        const endOfDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 1));
+        const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
         const moodEntry = await Mood_Entry.findOne({
             where: {
@@ -56,7 +69,7 @@ const getMood = async (req, res) => {
         });
 
         if (moodEntry && moodEntry.Mood_Types && moodEntry.Mood_Types.length > 0) {
-            res.json({ mood: moodEntry.Mood_Types[0].label });
+            res.json({ mood: normalizeMoodLabel(moodEntry.Mood_Types[0].label) });
         } else {
             res.json({ mood: null });
         }
@@ -76,10 +89,14 @@ const getMoodHistory = async (req, res) => {
             order: [['date', 'DESC']]
         });
 
-        const formatted = moodEntries.map(entry => ({
-            date: entry.date.toISOString().split('T')[0],
-            mood: entry.Mood_Types[0]?.label || null
-        }));
+        const formatted = moodEntries.map(entry => {
+            const localDate = new Date(entry.date);
+            const date = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, '0')}-${String(localDate.getDate()).padStart(2, '0')}`;
+            return {
+                date,
+                mood: normalizeMoodLabel(entry.Mood_Types[0]?.label || null)
+            };
+        });
 
         res.json(formatted);
     } catch (error) {

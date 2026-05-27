@@ -28,12 +28,19 @@ type ApiMoodEntry = {
   mood: string | null;
 };
 
+const normalizeMoodKey = (mood: string | null) => {
+  const value = String(mood ?? '').trim().toLowerCase();
+  if (value === 'happy') return 'excited';
+  if (['excited', 'calm', 'sad', 'angry', 'stressed'].includes(value)) return value;
+  return '';
+};
+
 const moodScale: Record<string, number> = {
   stressed: 1,
   angry: 2,
   sad: 3,
   calm: 4,
-  happy: 5
+  excited: 5
 };
 
 const moodLabels: Record<number, string> = {
@@ -41,7 +48,7 @@ const moodLabels: Record<number, string> = {
   2: "Angry",
   3: "Sad",
   4: "Calm",
-  5: "Happy"
+  5: "Excited"
 };
 
 const moodPointColor: Record<string, string> = {
@@ -49,7 +56,7 @@ const moodPointColor: Record<string, string> = {
   angry: "#ef4444",
   sad: "#3b82f6",
   calm: "#22c55e",
-  happy: "#fde047"
+  excited: "#fde047"
 };
 
 const moodImages: Record<string, string> = {
@@ -57,7 +64,7 @@ const moodImages: Record<string, string> = {
   angry: angryImage,
   sad: sadImage,
   calm: calmImage,
-  happy: excitedImage
+  excited: excitedImage
 };
 
 const getLast7Days = () => {
@@ -70,16 +77,17 @@ const getLast7Days = () => {
     days.push({
       date,
       label: date.toLocaleDateString("en-US", { weekday: "short" }),
-      key: date.toISOString().split("T")[0]
+      key: date.toLocaleDateString("en-CA")
     });
   }
 
   return days;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getMoodDot = (props: any) => {
   const { cx, cy, payload } = props;
-  const mood = String(payload.mood ?? "").toLowerCase();
+  const mood = String(payload?.mood ?? "").toLowerCase();
   const imageUrl = moodImages[mood];
 
   if (imageUrl) {
@@ -138,14 +146,14 @@ const WeeklyMood: FC = () => {
 
         const chartData = getLast7Days().map((day) => {
           const entry = dayMap[day.key];
-          const mood = entry?.mood ?? "No mood";
-          const moodKey = String(mood).toLowerCase();
+          const moodKey = normalizeMoodKey(entry?.mood ?? null);
           const value = moodScale[moodKey] ?? 0;
+          const displayMood = moodKey ? `${moodKey.charAt(0).toUpperCase()}${moodKey.slice(1)}` : "No mood";
 
           return {
             day: day.label,
             date: day.key,
-            mood,
+            mood: displayMood,
             value
           };
         });
@@ -174,8 +182,8 @@ const WeeklyMood: FC = () => {
           />
           <YAxis
             allowDecimals={false}
-            domain={[0, 5]}
-            ticks={[1, 2, 3, 4, 5]}
+            domain={[1, 6]}
+            ticks={[1, 2, 3, 4, 5, 6]}
             tickFormatter={(value) => moodLabels[value] ?? ""}
             stroke="rgb(148, 163, 184)"
             style={{ fontSize: "12px", fontWeight: 500 }}
@@ -189,10 +197,12 @@ const WeeklyMood: FC = () => {
               padding: "12px"
             }}
             labelFormatter={(label) => `Day: ${label}`}
-            formatter={(value: number, name: string, props: any) => {
-              const mood = props.payload.mood as string;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            formatter={(_value: any, _name: any, props: any) => {
+              const mood = props.payload?.[0]?.payload?.mood as string;
               return [mood, "Mood"];
             }}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             content={(props: any) => {
               if (!props.payload || props.payload.length === 0) {
                 return null;
@@ -210,7 +220,7 @@ const WeeklyMood: FC = () => {
                     ) : null}
                     <div>
                       <div style={{ fontSize: 12, color: "#94a3b8" }}>Day</div>
-                      <div style={{ fontSize: 14, color: "#0f172a", fontWeight: 600 }}>{props.label}</div>
+                      <div style={{ fontSize: 14, color: "#0f172a", fontWeight: 600 }}>{String(props.label ?? '')}</div>
                     </div>
                   </div>
                   <div style={{ fontSize: 12, color: "#475569", marginBottom: 4 }}>

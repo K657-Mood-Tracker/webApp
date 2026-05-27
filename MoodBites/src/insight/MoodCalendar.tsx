@@ -7,14 +7,19 @@ type MoodEntry = {
   mood: string;
 };
 
+const normalizeMoodKey = (mood: string | null | undefined) => {
+  const value = String(mood ?? '').trim().toLowerCase();
+  if (value === 'happy') return 'excited';
+  if (['excited', 'calm', 'sad', 'angry', 'stressed'].includes(value)) return value;
+  return '';
+};
+
 const moodColors: Record<string, string> = {
-  happy: "#fef3c7", // yellow-100
-  calm: "#d1fae5", // emerald-100
-  neutral: "#dbeafe", // blue-100
-  sad: "#dbeafe", // blue-100
-  tired: "#f1f5f9", // slate-100
-  angry: "#fee2e2", // red-100
-  stressed: "#f1f5f9" // slate-100
+  excited: "#fef3c7",
+  calm: "#d1fae5",
+  sad: "#dbeafe",
+  angry: "#fee2e2",
+  stressed: "#d3c7ff"
 };
 
 export default function MoodCalendar() {
@@ -51,7 +56,7 @@ export default function MoodCalendar() {
         if (Array.isArray(data)) {
           setMoodData(data.map((entry) => ({
             ...entry,
-            mood: String(entry.mood ?? '').toLowerCase()
+            mood: normalizeMoodKey(entry.mood)
           })));
         } else {
           console.error("API did not return an array:", data);

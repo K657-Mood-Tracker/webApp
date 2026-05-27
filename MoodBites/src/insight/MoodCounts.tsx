@@ -9,7 +9,7 @@ import sadImage from "../images/sad.png";
 import stressedImage from "../images/stressed.png";
 
 type MoodEntry = {
-  mood: "Happy" | "Calm" | "Sad" | "Angry" | "Stressed";
+  mood: string;
   date: string;
 };
 
@@ -21,8 +21,26 @@ type MoodItem = {
   borderColor: string;
 };
 
+const normalizeMoodLabel = (label: string | null) => {
+  const text = String(label ?? '').trim();
+  const lower = text.toLowerCase();
+  if (lower === 'happy') return 'Excited';
+  if (lower === 'excited') return 'Excited';
+  if (['calm', 'sad', 'angry', 'stressed'].includes(lower)) {
+    return `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+  }
+  return text;
+};
+
+const parseMoodDate = (dateString: string) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    return new Date(`${dateString}T00:00:00`);
+  }
+  return new Date(dateString);
+};
+
 const moodTips: Record<string, string> = {
-  Happy: "Great energy — keep the good habits going.",
+  Excited: "Great energy — keep the good habits going.",
   Calm: "Your calm rhythm is balanced today.",
   Sad: "Try a short break or gratitude note.",
   Angry: "A little breathing can help reset your day.",
@@ -30,7 +48,7 @@ const moodTips: Record<string, string> = {
 };
 
 const moodImages: Record<string, string> = {
-  Happy: excitedImage,
+  Excited: excitedImage,
   Calm: calmImage,
   Sad: sadImage,
   Angry: angryImage,
@@ -50,14 +68,15 @@ function countMoods(moods: MoodEntry[]) {
   const monthCounts: Record<string, number> = {};
 
   moods.forEach((entry) => {
-    const date = new Date(entry.date);
+    const date = parseMoodDate(entry.date);
+    const mood = normalizeMoodLabel(entry.mood ?? null);
 
     if (date >= weekAgo) {
-      weekCounts[entry.mood] = (weekCounts[entry.mood] || 0) + 1;
+      weekCounts[mood] = (weekCounts[mood] || 0) + 1;
     }
 
     if (date >= monthAgo) {
-      monthCounts[entry.mood] = (monthCounts[entry.mood] || 0) + 1;
+      monthCounts[mood] = (monthCounts[mood] || 0) + 1;
     }
   });
 
@@ -68,49 +87,56 @@ export default function MoodStatsTable() {
   const [moodLog, setMoodLog] = useState<MoodEntry[]>([]);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const apiUrl = import.meta.env.VITE_BACKEND_URL;
+    const loadMoodHistory = async () => {
+      const token = localStorage.getItem('token');
+      const apiUrl = import.meta.env.VITE_BACKEND_URL;
 
-    if (!token) {
-      console.warn("No authentication token found for mood counts");
-      setMoodLog([]);
-      return;
-    }
-
-    fetch(`${apiUrl}/api/mood/history`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
+      if (!token) {
+        console.warn("No authentication token found for mood counts");
+        setMoodLog([]);
+        return;
       }
-    })
-      .then((res) => {
+
+      try {
+        const res = await fetch(`${apiUrl}/api/mood/history`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          }
+        });
+
         if (!res.ok) {
           throw new Error(`Failed to fetch mood history: ${res.status}`);
         }
-        return res.json();
-      })
-      .then((data) => {
+
+        const data = await res.json();
+
         if (Array.isArray(data)) {
-          setMoodLog(data);
+          setMoodLog(data.map((entry) => ({
+            date: entry.date,
+            mood: normalizeMoodLabel(entry.mood ?? null)
+          })));
         } else {
           console.error("Mood history API returned non-array:", data);
           setMoodLog([]);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error("Failed to fetch mood history:", err);
         setMoodLog([]);
-      });
+      }
+    };
+
+    loadMoodHistory();
   }, []);
 
   const { weekCounts, monthCounts } = countMoods(moodLog);
 
   const moods: MoodItem[] = [
     {
-      key: "Happy",
-      label: "Happy",
-      image: moodImages.Happy,
+      key: "Excited",
+      label: "Excited",
+      image: moodImages.Excited,
       color: "bg-yellow-100",
       borderColor: "border-yellow-300"
     },
@@ -139,7 +165,7 @@ export default function MoodStatsTable() {
       key: "Stressed",
       label: "Stressed",
       image: moodImages.Stressed,
-      color: "bg-slate-100",
+      color: "bg-violet-100",
       borderColor: "border-slate-300"
     }
   ];
